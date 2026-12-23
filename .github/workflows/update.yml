@@ -8,18 +8,19 @@ on:
     - cron: "30 15 * * *"
   workflow_dispatch:
 
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
 concurrency:
   group: update-board
   cancel-in-progress: false
 
 jobs:
-  update:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 12
-    env:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,6 +33,28 @@ jobs:
           cache: pip
           cache-dependency-path: keirin/web/requirements-publish.txt
       - run: pip install -r keirin/web/requirements-publish.txt
-      - run: python keirin/web/publish.py --out .vercel/output
-      - if: env.VERCEL_TOKEN != ''
-        run: npx --yes vercel@latest deploy --prebuilt --prod --yes --token "$VERCEL_TOKEN"
+      - name: Configure Pages
+        id: pages
+        uses: actions/configure-pages@v5
+      - name: Publish static site
+        env:
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          site_url="${SITE_URL:-https://veln0.github.io/keirin-runner}"
+          python keirin/web/publish.py --out site --site "$site_url"
+          touch site/static/.nojekyll
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/static
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
