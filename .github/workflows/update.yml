@@ -1,11 +1,7 @@
 name: update-board
 
-# 日本時間 7:00〜23:45 は15分おき、0:30 に最終の結果を取り直す
+# サイトは https://bank-keirin.duckdns.org/ に移った。ここには移転先へ送るページだけを置く
 on:
-  schedule:
-    - cron: "*/15 22,23 * * *"
-    - cron: "*/15 0-14 * * *"
-    - cron: "30 15 * * *"
   workflow_dispatch:
 
 permissions:
@@ -20,33 +16,31 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-        with:
-          repository: veln0/keirin
-          ssh-key: ${{ secrets.KEIRIN_DEPLOY_KEY }}
-          path: keirin
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: keirin/web/requirements-publish.txt
-      - run: pip install -r keirin/web/requirements-publish.txt
-      - name: Configure Pages
-        id: pages
-        uses: actions/configure-pages@v5
-      - name: Publish static site
-        env:
-          SITE_URL: ${{ steps.pages.outputs.base_url }}
+      - name: Write redirect pages
         run: |
-          site_url="${SITE_URL:-https://veln0.github.io/keirin-runner}"
-          python keirin/web/publish.py --out site --site "$site_url"
-          touch site/static/.nojekyll
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+          mkdir -p site
+          cat > site/index.html <<'EOF'
+          <!doctype html>
+          <html lang="ja">
+          <head>
+          <meta charset="utf-8">
+          <title>BANK は移転しました</title>
+          <link rel="canonical" href="https://bank-keirin.duckdns.org/">
+          <meta http-equiv="refresh" content="0; url=https://bank-keirin.duckdns.org/">
+          <script>location.replace("https://bank-keirin.duckdns.org/" + location.hash);</script>
+          </head>
+          <body>
+          <p>BANK は <a href="https://bank-keirin.duckdns.org/">https://bank-keirin.duckdns.org/</a> に移転しました。</p>
+          </body>
+          </html>
+          EOF
+          cp site/index.html site/404.html
+          touch site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
         with:
-          path: site/static
+          path: site
 
   deploy:
     needs: build
